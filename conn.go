@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/alexbrainman/odbc/api"
@@ -106,6 +107,12 @@ func (c *Conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		return nil, ctx.Err()
 	}
 
+	// Mirror the context deadline onto the statement (SQL_ATTR_QUERY_TIMEOUT) so
+	// the DRIVER aborts a busy statement server-side at the deadline — SQLCancel
+	// alone (waitQuery, below) can't stop one mid-grind. Best-effort: a driver
+	// that rejects the attribute keeps the SQLCancel-only behavior.
+	applyCtxDeadline(ctx, os)
+
 	// execute the statement
 	rowsChan := make(chan driver.Rows)
 	errorChan := make(chan error)
@@ -119,6 +126,18 @@ func (c *Conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		rowsChan <- &Rows{os: os}
 	}()
 	return c.waitQuery(ctx, os, rowsChan, errorChan)
+}
+
+// applyCtxDeadline mirrors ctx's deadline (when one is set) onto the statement
+// as SQL_ATTR_QUERY_TIMEOUT, rounded up to whole seconds. The rounding keeps
+// the Go-side deadline the one that fires first, so callers still see a context
+// error; the driver-side timeout is the enforcement backstop that actually
+// unblocks the call and stops the server-side work. Failure to set the
+// attribute is deliberately ignored (not every driver supports it).
+func applyCtxDeadline(ctx context.Context, os *ODBCStmt) {
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = os.SetQueryTimeout(time.Until(deadline))
+	}
 }
 
 // wrapQuery is following the same logic as `stmt.Query()` except that we don't use a lock
@@ -182,6 +201,9 @@ func (c *Conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+
+	// Driver-enforced deadline; see applyCtxDeadline (QueryContext).
+	applyCtxDeadline(ctx, os)
 
 	resChan := make(chan driver.Result)
 	errorChan := make(chan error)

@@ -57,6 +57,26 @@ func (c *Conn) PrepareODBCStmt(query string) (*ODBCStmt, error) {
 	}, nil
 }
 
+// SetQueryTimeout sets SQL_ATTR_QUERY_TIMEOUT (whole seconds, rounded up) on
+// the statement, making the DRIVER enforce the deadline server-side. This is
+// what actually stops a CPU-busy statement: SQLCancel (waitQuery/waitExec) only
+// interrupts calls the driver is willing to abandon, and e.g. the DataDirect
+// Progress driver ignores it while the engine is grinding — the cancel returns,
+// but the blocked SQLExecute (and the server-side work) runs on. With the
+// timeout attribute the driver itself aborts the statement at the deadline
+// (SQLSTATE HYT00) and tells the server to stop the work.
+func (s *ODBCStmt) SetQueryTimeout(timeout time.Duration) error {
+	secs := uintptr((timeout + time.Second - 1) / time.Second)
+	if secs == 0 {
+		secs = 1
+	}
+	ret := api.SQLSetStmtUIntPtrAttr(s.h, api.SQL_ATTR_QUERY_TIMEOUT, secs, api.SQL_IS_UINTEGER)
+	if IsError(ret) {
+		return NewError("SQLSetStmtAttr", s.h)
+	}
+	return nil
+}
+
 func (s *ODBCStmt) closeByStmt() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

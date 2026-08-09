@@ -111,6 +111,9 @@ func (s *Stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 		return nil, ctx.Err()
 	}
 
+	// Driver-enforced deadline; see applyCtxDeadline (conn.go QueryContext).
+	applyCtxDeadline(ctx, s.os)
+
 	resChan := make(chan driver.Result)
 	errorChan := make(chan error)
 	go func() {
