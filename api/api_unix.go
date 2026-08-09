@@ -23,6 +23,10 @@ SQLRETURN sqlSetEnvUIntPtrAttr(SQLHENV environmentHandle, SQLINTEGER attribute, 
 SQLRETURN sqlSetConnectUIntPtrAttr(SQLHDBC connectionHandle, SQLINTEGER attribute, uintptr_t valuePtr, SQLINTEGER stringLength) {
 	return SQLSetConnectAttr(connectionHandle, attribute, (SQLPOINTER)valuePtr, stringLength);
 }
+
+SQLRETURN sqlSetStmtUIntPtrAttr(SQLHSTMT statementHandle, SQLINTEGER attribute, uintptr_t valuePtr, SQLINTEGER stringLength) {
+	return SQLSetStmtAttr(statementHandle, attribute, (SQLPOINTER)valuePtr, stringLength);
+}
 */
 import "C"
 
@@ -118,6 +122,8 @@ const (
 
 	SQL_IS_UINTEGER = C.SQL_IS_UINTEGER
 
+	SQL_ATTR_QUERY_TIMEOUT = C.SQL_ATTR_QUERY_TIMEOUT
+
 	//Connection pooling
 	SQL_ATTR_CONNECTION_POOLING = C.SQL_ATTR_CONNECTION_POOLING
 	SQL_ATTR_CP_MATCH           = C.SQL_ATTR_CP_MATCH
@@ -158,5 +164,10 @@ func SQLSetEnvUIntPtrAttr(environmentHandle SQLHENV, attribute SQLINTEGER, value
 
 func SQLSetConnectUIntPtrAttr(connectionHandle SQLHDBC, attribute SQLINTEGER, valuePtr uintptr, stringLength SQLINTEGER) (ret SQLRETURN) {
 	r := C.sqlSetConnectUIntPtrAttr(C.SQLHDBC(connectionHandle), C.SQLINTEGER(attribute), C.uintptr_t(valuePtr), C.SQLINTEGER(stringLength))
+	return SQLRETURN(r)
+}
+
+func SQLSetStmtUIntPtrAttr(statementHandle SQLHSTMT, attribute SQLINTEGER, valuePtr uintptr, stringLength SQLINTEGER) (ret SQLRETURN) {
+	r := C.sqlSetStmtUIntPtrAttr(C.SQLHSTMT(statementHandle), C.SQLINTEGER(attribute), C.uintptr_t(valuePtr), C.SQLINTEGER(stringLength))
 	return SQLRETURN(r)
 }
